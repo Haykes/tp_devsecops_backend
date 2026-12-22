@@ -1,5 +1,5 @@
 # Utilisez une image Node officielle comme image de base
-FROM node:16
+FROM node:24
 
 # Créez un répertoire de travail
 WORKDIR /usr/src/app
@@ -8,7 +8,7 @@ WORKDIR /usr/src/app
 COPY package*.json ./
 
 # Installez les dépendances
-RUN npm install
+RUN npm ci --omit=dev
 
 # Copiez le reste des fichiers de l'application
 COPY . .
@@ -17,4 +17,6 @@ COPY . .
 EXPOSE 8080
 
 # Commande pour démarrer l'application
+ENV NODE_ENV=production
+USER node
 CMD ["node", "src/server.js"]

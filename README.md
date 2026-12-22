@@ -19,3 +19,5 @@ Le [volet client du TP](https://github.com/Haykes/tp_devsecops_frontend) présen
 ## Déploiement du TP
 
 Le déploiement se déclenche manuellement depuis GitHub Actions sur `main`. Il nécessite un serveur de test et sa clé d’hôte vérifiée dans `SSH_KNOWN_HOSTS`. La configuration `.env` doit déjà être présente sur le serveur. Elle est exclue de l’archive.
+
+Cette version utilise Node.js 24, `mysql2` et un volume de test neuf pour MySQL 8.4. Elle ne modifie pas les données des anciens volumes MySQL 5.7.
