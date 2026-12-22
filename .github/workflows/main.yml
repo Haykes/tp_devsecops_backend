@@ -1,78 +1,54 @@
-name: Node.js Backend CI/CD
+name: TP Express · publication manuelle
 
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v2
-
-      - name: Use Node.js
-        uses: actions/setup-node@v2
-        with:
-          node-version: '16'
-
-      - run: npm install
-      # Commenter l'étape de test si vous n'avez pas encore de tests définis
-      # - run: npm test
-
-      - name: Build Docker image
-        run: docker build . --file Dockerfile --tag haykes/tp_devsecops_backend-app:latest
-
-      - name: Log in to Docker Hub
-        run: echo "${{ secrets.DOCKER_PASSWORD }}" | docker login -u "${{ secrets.DOCKER_USERNAME }}" --password-stdin
-
-      - name: Check if Docker image exists
-        id: docker-image-check
-        run: |
-          if ! docker pull haykes/tp_devsecops_backend-app:latest; then
-            echo "Image does not exist. Building and pushing..."
-            docker build . --file Dockerfile --tag haykes/tp_devsecops_backend-app:latest
-            docker push haykes/tp_devsecops_backend-app:latest
-          else
-            echo "Image exists. Skipping build and push."
-          fi
-
   deploy:
-    needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v2
-
-      - name: Setup SSH
-        uses: webfactory/ssh-agent@v0.5.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          persist-credentials: false
 
-      - name: Archive the repository
-        run: |
-          tar -czf repo.tar.gz .env --exclude='.git' *
+      - name: Construire l’image
+        run: docker build -t tp_devsecops_backend:test .
 
-      - name: Copy the archive to the server
+      - name: Publier l’image du TP
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
         run: |
-          scp -o StrictHostKeyChecking=no repo.tar.gz ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.DEPLOY_DIR }}/repo.tar.gz
+          set -eu
+          echo "$DOCKER_PASSWORD" | docker login --username "$DOCKER_USERNAME" --password-stdin
+          docker tag tp_devsecops_backend:test "haykes/tp_devsecops_backend-app:latest"
+          docker push "haykes/tp_devsecops_backend-app:latest"
+          docker logout
 
-      - name: Extract the archive on the server
+      - name: Préparer la connexion au serveur de test
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
-          ssh -o StrictHostKeyChecking=no ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} "
-          cd ${{ secrets.DEPLOY_DIR }};
-          tar -xzf repo.tar.gz;
-          rm repo.tar.gz;
-          "
+          set -eu
+          test -n "$SSH_PRIVATE_KEY" && test -n "$SSH_KNOWN_HOSTS" || exit 1
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' 'Host *' '  IdentityFile ~/.ssh/deploy_key' '  IdentitiesOnly yes' '  BatchMode yes' '  StrictHostKeyChecking yes' >> ~/.ssh/config
 
-      - name: Deploy to VPS
+      - name: Mettre à jour le service de test
+        env:
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          DEPLOY_DIR: ${{ secrets.DEPLOY_DIR }}
         run: |
-          ssh -o StrictHostKeyChecking=no ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} "
-          cd ${{ secrets.DEPLOY_DIR }};
-          docker-compose down;
-          docker-compose pull;
-          docker-compose up -d;
-          "
+          set -eu
+          [[ "$DEPLOY_DIR" =~ ^/[a-zA-Z0-9_/-]+$ && "$DEPLOY_DIR" != / ]] || exit 1
+          test -n "$SSH_USER" && test -n "$SSH_HOST" || exit 1
+          git archive --format=tar.gz HEAD | ssh "$SSH_USER@$SSH_HOST" "cd '$DEPLOY_DIR' && test -s .env && tar -xzf - && docker compose up -d --build"

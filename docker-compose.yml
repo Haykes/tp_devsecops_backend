@@ -1,17 +1,13 @@
-version: '3.8'
 services:
   mysql:
     image: mysql:5.7
     volumes:
       - mysql-data:/var/lib/mysql
-    restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
-      MYSQL_DATABASE: ${DB_NAME}
-      MYSQL_USER: ${DB_USER}
-      MYSQL_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "3306:3306"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD requis}
+      MYSQL_DATABASE: ${DB_NAME:?DB_NAME requis}
+      MYSQL_USER: ${DB_USER:?DB_USER requis}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis}
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
@@ -19,16 +15,20 @@ services:
       retries: 5
 
   backend:
-    image: haykes/tp_devsecops_backend-app:latest
+    build: .
     ports:
-      - "8080:8080"
-    env_file:
-      - .env
+      - "127.0.0.1:8080:8080"
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:?DB_USER requis}
+      DB_NAME: ${DB_NAME:?DB_NAME requis}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD requis}
+      PORT: 8080
     depends_on:
       mysql:
         condition: service_healthy
     restart: on-failure
-    command: ["node", "src/server.js"]
 
 volumes:
   mysql-data:
