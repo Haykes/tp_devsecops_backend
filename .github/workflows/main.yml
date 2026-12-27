@@ -49,6 +49,7 @@ jobs:
           DEPLOY_DIR: ${{ secrets.DEPLOY_DIR }}
         run: |
           set -eu
-          [[ "$DEPLOY_DIR" =~ ^/[a-zA-Z0-9_/-]+$ && "$DEPLOY_DIR" != / ]] || exit 1
+          [[ "$DEPLOY_DIR" =~ ^/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*/?$ ]] || exit 1
           test -n "$SSH_USER" && test -n "$SSH_HOST" || exit 1
-          git archive --format=tar.gz HEAD | ssh "$SSH_USER@$SSH_HOST" "cd '$DEPLOY_DIR' && test -s .env && tar -xzf - && docker compose up -d --build"
+          set -o pipefail
+          git archive --format=tar.gz HEAD | ssh -- "$SSH_USER@$SSH_HOST" cd "$DEPLOY_DIR" '&& test -s .env && tar -xzf - && docker compose up -d --build'
